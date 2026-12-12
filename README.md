@@ -265,22 +265,6 @@ Import these files from `postman/`:
 
 Select the local environment, keep `base_url` as `http://127.0.0.1:8000`, then run the health check and route-plan request. Do not add API keys to Postman; they remain in Django's `.env`.
 
-## GitHub and Loom handoff
-
-Before publishing:
-
-```powershell
-git init
-git add .
-git status
-git commit -m "Complete Spotter fuel route planner assessment"
-git branch -M main
-git remote add origin https://github.com/YOUR_USERNAME/spotter-fuel-planner.git
-git push -u origin main
-```
-
-Inspect `git status` and the staged file list before committing. Confirm that `.env`, database files, logs, and exports are not staged. The project includes `LOOM_DEMO_SCRIPT.md` with a suggested five-minute sequence.
-
 ## Project layout
 
 ```text
