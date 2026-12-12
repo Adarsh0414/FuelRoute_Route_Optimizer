@@ -291,5 +291,5 @@ optimization/  fuel strategy and cost model
 planner/       REST serializers/views, Leaflet dashboard and styles/scripts
 data/          original assessment CSV
 postman/       Postman collection and local environment
- tests/        pure unit tests and Django API/provider/cache/import tests
+tests/        pure unit tests and Django API/provider/cache/import tests
 ```
