@@ -292,5 +292,4 @@ planner/       REST serializers/views, Leaflet dashboard and styles/scripts
 data/          original assessment CSV
 postman/       Postman collection and local environment
  tests/        pure unit tests and Django API/provider/cache/import tests
-docs/          assessment brief, implementation notes and part guides
 ```
