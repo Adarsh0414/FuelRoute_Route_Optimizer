@@ -1,0 +1,102 @@
+{
+  "info": {
+    "_postman_id": "5c6610f4-4b0a-4f73-8db8-5a4cae1f22e1",
+    "name": "Spotter FuelRoute API",
+    "description": "Local Postman requests for the Spotter Backend Django assessment. API keys remain on the Django server in .env and must not be added to this collection.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {"key": "base_url", "value": "http://127.0.0.1:8000"},
+    {"key": "start", "value": "Austin, TX"},
+    {"key": "finish", "value": "Dallas, TX"}
+  ],
+  "item": [
+    {
+      "name": "Health check",
+      "request": {
+        "method": "GET",
+        "header": [{"key": "Accept", "value": "application/json"}],
+        "url": {"raw": "{{base_url}}/api/v1/health/", "host": ["{{base_url}}"], "path": ["api", "v1", "health"]}
+      },
+      "event": [{
+        "listen": "test",
+        "script": {"type": "text/javascript", "exec": [
+          "pm.test('Health endpoint returns 200', function () { pm.response.to.have.status(200); });",
+          "pm.test('Service reports healthy', function () { const body = pm.response.json(); pm.expect(body.status).to.eql('ok'); pm.expect(body.database).to.eql('ok'); });",
+          "pm.test('Provider configuration is reported without exposing keys', function () { const body = pm.response.json(); pm.expect(body.providers_configured).to.be.an('object'); pm.expect(JSON.stringify(body)).not.to.match(/api[_-]?key|secret/i); });"
+        ]}
+      }]
+    },
+    {
+      "name": "Plan route - Austin to Dallas",
+      "request": {
+        "method": "POST",
+        "header": [
+          {"key": "Content-Type", "value": "application/json"},
+          {"key": "Accept", "value": "application/json"}
+        ],
+        "body": {"mode": "raw", "raw": "{\n  \"start\": \"{{start}}\",\n  \"finish\": \"{{finish}}\",\n  \"corridor_miles\": 8,\n  \"initial_station_radius_miles\": 15,\n  \"price_policy\": \"min\"\n}"},
+        "url": {"raw": "{{base_url}}/api/v1/route-plan/", "host": ["{{base_url}}"], "path": ["api", "v1", "route-plan"]}
+      },
+      "event": [{
+        "listen": "test",
+        "script": {"type": "text/javascript", "exec": [
+          "pm.test('Route plan request succeeds', function () { pm.response.to.have.status(200); });",
+          "pm.test('Route geometry is present', function () { const body = pm.response.json(); pm.expect(body.route.geometry).to.be.an('array').that.is.not.empty; pm.expect(body.route.distance_miles).to.be.above(0); });",
+          "pm.test('Vehicle assumptions match the assignment', function () { const body = pm.response.json(); pm.expect(body.fuel.mpg).to.eql(10); pm.expect(body.fuel.maximum_range_miles).to.eql(500); pm.expect(body.fuel.tank_capacity_gallons).to.eql(50); });",
+          "pm.test('Fuel stops are returned in route order', function () { const stops = pm.response.json().fuel_stops; pm.expect(stops).to.be.an('array'); for (let i = 1; i < stops.length; i++) { pm.expect(Number(stops[i].along_route_miles)).to.be.at.least(Number(stops[i - 1].along_route_miles)); } });",
+          "pm.test('Fuel cost completeness is explicit', function () { const fuel = pm.response.json().fuel; pm.expect(fuel).to.have.property('cost_complete'); if (!fuel.cost_complete) pm.expect(fuel.total_fuel_cost).to.eql(null); });"
+        ]}
+      }]
+    },
+    {
+      "name": "List verified Texas stations",
+      "request": {
+        "method": "GET",
+        "header": [{"key": "Accept", "value": "application/json"}],
+        "url": {"raw": "{{base_url}}/api/v1/fuel-stations/?state=TX&page=1&page_size=25", "host": ["{{base_url}}"], "path": ["api", "v1", "fuel-stations", ""], "query": [
+          {"key": "state", "value": "TX"}, {"key": "page", "value": "1"}, {"key": "page_size", "value": "25"}
+        ]}
+      },
+      "event": [{
+        "listen": "test",
+        "script": {"type": "text/javascript", "exec": [
+          "pm.test('Station endpoint returns 200', function () { pm.response.to.have.status(200); });",
+          "pm.test('Station endpoint is paginated', function () { const body = pm.response.json(); pm.expect(body.results).to.be.an('array'); pm.expect(body.results.length).to.be.at.most(25); });"
+        ]}
+      }]
+    },
+    {
+      "name": "Validation - missing destination",
+      "request": {
+        "method": "POST",
+        "header": [{"key": "Content-Type", "value": "application/json"}],
+        "body": {"mode": "raw", "raw": "{\n  \"start\": \"Austin, TX\"\n}"},
+        "url": {"raw": "{{base_url}}/api/v1/route-plan/", "host": ["{{base_url}}"], "path": ["api", "v1", "route-plan"]}
+      },
+      "event": [{
+        "listen": "test",
+        "script": {"type": "text/javascript", "exec": [
+          "pm.test('Invalid input returns 400', function () { pm.response.to.have.status(400); });",
+          "pm.test('Validation error has stable error shape', function () { const body = pm.response.json(); pm.expect(body.error.code).to.eql('validation_error'); pm.expect(body.error.fields).to.be.an('object'); });"
+        ]}
+      }]
+    },
+    {
+      "name": "US-only geocoding - Toronto should be rejected",
+      "request": {
+        "method": "POST",
+        "header": [{"key": "Content-Type", "value": "application/json"}],
+        "body": {"mode": "raw", "raw": "{\n  \"start\": \"Toronto, Ontario, Canada\",\n  \"finish\": \"Detroit, MI\"\n}"},
+        "url": {"raw": "{{base_url}}/api/v1/route-plan/", "host": ["{{base_url}}"], "path": ["api", "v1", "route-plan"]}
+      },
+      "event": [{
+        "listen": "test",
+        "script": {"type": "text/javascript", "exec": [
+          "pm.test('A non-US start location is rejected', function () { pm.expect([400, 422]).to.include(pm.response.code); });",
+          "pm.test('Error response does not expose credentials', function () { pm.expect(pm.response.text()).not.to.match(/api[_-]?key|secret/i); });"
+        ]}
+      }]
+    }
+  ]
+}

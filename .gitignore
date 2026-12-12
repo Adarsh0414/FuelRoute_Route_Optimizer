@@ -1,0 +1,49 @@
+# Environment variables and secrets
+.env
+.env.*
+!.env.example
+
+# Local databases
+*.sqlite3
+db.sqlite3
+
+# Python virtual environments
+.venv/
+venv/
+env/
+
+# Python cache
+__pycache__/
+*.py[cod]
+
+# Testing and linting
+.pytest_cache/
+.ruff_cache/
+htmlcov/
+.coverage
+
+# Static build files
+staticfiles/
+
+# Logs and generated files
+logs/
+exports/
+*.log
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Editor files
+.vscode/
+.idea/
+
+# Internal AI development notes
+CLAUDE.md
+
+# Local development extension
+.github/modernize/
+
+# Temporary archives
+*.zip
+*.patch

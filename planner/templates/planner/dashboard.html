@@ -1,0 +1,102 @@
+{% load static %}
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0b1424">
+  <meta name="description" content="Plan a US road trip with cost-conscious fuel stops using supplied truck-stop fuel prices.">
+  <title>FuelRoute - Smarter fuel stops</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="anonymous">
+  <link rel="stylesheet" href="{% static 'planner/dashboard.css' %}?v=20261213-1">
+</head>
+<body>
+  <div class="ambient ambient-one"></div><div class="ambient ambient-two"></div>
+  <div class="app-shell">
+    <header class="topbar">
+      <a class="brand" href="/" aria-label="FuelRoute home">
+        <span class="brand-mark"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 21V4.8A1.8 1.8 0 0 1 6.8 3h6.4A1.8 1.8 0 0 1 15 4.8V21M4 21h12M8 7h5M8 11h5M15 8h2.2a1.8 1.8 0 0 1 1.8 1.8v7.4a1.8 1.8 0 0 0 3.6 0V7.8L20 5"/></svg></span>
+        <span><strong>fuelroute</strong><small>TRIP COST INTELLIGENCE</small></span>
+      </a>
+      <div class="topbar-right"><span class="live-indicator"></span><span>US ROUTE PLANNER</span><span class="topbar-divider"></span><span class="version-tag">ASSESSMENT BUILD</span></div>
+    </header>
+
+    <main>
+      <section class="hero-row">
+        <div>
+          <div class="eyebrow"><span class="eyebrow-line"></span> THE LONG WAY, SPENT SMARTER</div>
+          <h1>Every mile.<br><em>Better fuel stops.</em></h1>
+          <p class="hero-copy">Map your drive, find cost-conscious fuel stops, and see what the journey could cost before you leave.</p>
+        </div>
+        <div class="hero-chip"><span class="chip-icon">✳</span><span><strong>500 mi</strong><small>MAX TANK RANGE</small></span></div>
+      </section>
+
+      <section class="workspace-grid">
+        <aside class="control-panel glass-card">
+          <div class="panel-heading"><div><span class="section-kicker">01 / YOUR JOURNEY</span><h2>Where to?</h2></div><span class="round-icon">↗</span></div>
+          <form id="route-form" autocomplete="off">
+            <label class="field-label" for="start">STARTING POINT</label>
+            <div class="input-wrap"><span class="field-dot origin-dot"></span><input id="start" name="start" type="text" maxlength="300" placeholder="e.g. Austin, TX" required></div>
+            <div class="route-connector"><span></span></div>
+            <label class="field-label" for="finish">DESTINATION</label>
+            <div class="input-wrap"><span class="field-dot destination-dot"></span><input id="finish" name="finish" type="text" maxlength="300" placeholder="e.g. Dallas, TX" required></div>
+            <div class="quick-routes"><span>TRY A ROUTE</span><button type="button" data-start="Austin, TX" data-finish="Dallas, TX">Austin → Dallas</button><button type="button" data-start="Los Angeles, CA" data-finish="Las Vegas, NV">LA → Las Vegas</button></div>
+            <div class="field-divider"></div>
+            <div class="advanced-heading"><span class="section-kicker">02 / FUEL ASSUMPTIONS</span><span class="optional-tag">OPTIONAL</span></div>
+            <label class="field-label" for="initial-price">STARTING TANK PRICE <span>USD / GAL</span></label>
+            <div class="input-wrap price-input"><span class="currency-symbol">$</span><input id="initial-price" name="initial_price" type="number" min="0.01" max="10" step="0.001" placeholder="Auto from nearby dataset station"></div>
+            <div class="field-note">Leave blank to use the lowest uniquely matched CSV price found near the route start.</div>
+            <div class="settings-row">
+              <div><label class="field-label" for="corridor">ROUTE SEARCH WIDTH</label><select id="corridor" name="corridor"><option value="5">5 miles</option><option value="8" selected>8 miles</option><option value="12">12 miles</option><option value="16">16 miles</option></select></div>
+              <div><label class="field-label" for="policy">PRICE METHOD</label><select id="policy" name="policy"><option value="min" selected>Lowest listed</option><option value="median">Median</option></select></div>
+            </div>
+            <button id="plan-button" class="primary-button" type="submit"><span>Find my fuel plan</span><span class="button-arrow">↗</span></button>
+            <div id="form-status" class="form-status" role="status" aria-live="polite">Ready when you are. Locations must be in the United States.</div>
+          </form>
+          <div class="privacy-note"><span class="privacy-icon">⌑</span><span><strong>Private by design</strong><small>Trip plans are not saved to an account or database. Your locations are sent to Geoapify and HeiGIT for calculation; temporary in-memory caches reduce repeat calls (geocoding up to 7 days, route geometry up to 12 hours). Map tiles are requested from OpenStreetMap.</small></span></div>
+        </aside>
+
+        <section class="map-panel glass-card" aria-label="Route map">
+          <div class="map-topline"><div><span class="section-kicker">03 / ROUTE VISUALIZATION</span><h2>Your route canvas</h2></div><div class="map-controls"><span class="map-status"><span class="status-dot"></span><span id="map-status-text">Awaiting route</span></span><button id="fit-map" class="icon-button" type="button" aria-label="Fit route on map" title="Fit route">⌗</button></div></div>
+          <div id="map" class="map-canvas" role="img" aria-label="Interactive map showing your route and recommended fuel stops"></div>
+          <div class="map-legend"><span><i class="legend-origin"></i> Start</span><span><i class="legend-destination"></i> Finish</span><span><i class="legend-fuel"></i> Fuel stop</span><span><i class="legend-route"></i> Driving route</span></div>
+          <div class="map-caption"><span>↳</span> Fuel-stop access detours are estimated; the blue line is the base driving route.</div>
+        </section>
+      </section>
+
+      <section id="results" class="results-section" hidden>
+        <div class="results-heading"><div><span class="section-kicker">04 / TRIP INTELLIGENCE</span><h2>Your fuel plan, at a glance.</h2></div><span class="result-pill"><span class="status-dot"></span> PLAN READY</span></div>
+        <div class="metrics-grid">
+          <article class="metric-card metric-primary"><span class="metric-label">ROUTE DISTANCE</span><strong id="metric-distance">—</strong><small>driving miles</small><span class="metric-decoration">↗</span></article>
+          <article class="metric-card"><span class="metric-label">DRIVE TIME</span><strong id="metric-duration">—</strong><small>estimated, without stops</small></article>
+          <article class="metric-card"><span class="metric-label">FUEL STOPS</span><strong id="metric-stops">—</strong><small>recommended purchases</small></article>
+          <article class="metric-card metric-cost"><span class="metric-label">ESTIMATED FUEL COST</span><strong id="metric-cost">—</strong><small id="metric-cost-note">includes starting tank when priced</small></article>
+        </div>
+        <div class="details-grid">
+          <article class="detail-card glass-card">
+            <div class="detail-heading"><div><span class="section-kicker">05 / STOP-BY-STOP</span><h3>Fuel itinerary</h3></div><span class="small-count" id="stop-count-label">0 STOPS</span></div>
+            <div id="stop-list" class="stop-list"><div class="empty-state">Your recommended stops will appear here.</div></div>
+          </article>
+          <article class="detail-card glass-card cost-detail">
+            <div class="detail-heading"><div><span class="section-kicker">06 / COST BREAKDOWN</span><h3>Fuel economics</h3></div><span class="currency-badge">USD</span></div>
+            <div class="breakdown-row"><span>Starting tank · 50 gallons</span><strong id="breakdown-start">—</strong></div>
+            <div class="breakdown-row"><span>En-route purchases</span><strong id="breakdown-enroute">—</strong></div>
+            <div class="breakdown-row"><span>Fuel consumed</span><strong id="breakdown-consumed">—</strong></div>
+            <div class="breakdown-row"><span>Fuel remaining on arrival</span><strong id="breakdown-remaining">—</strong></div>
+            <div class="breakdown-total"><span>KNOWN FUEL SPEND</span><strong id="breakdown-total">—</strong></div>
+            <div id="cost-warning" class="cost-warning" hidden></div>
+            <div id="coverage-warning" class="cost-warning" hidden></div>
+          </article>
+        </div>
+        <article class="assumptions-card glass-card"><div class="assumptions-icon">i</div><div><strong>Data & planning notes</strong><p id="assumptions-text">Prices are from the supplied assessment CSV. The file does not include a price timestamp, so prices should not be treated as live quotations.</p></div></article>
+      </section>
+
+      <section id="error-panel" class="error-panel" role="alert" hidden><span class="error-icon">!</span><div><strong>We couldn't build this route.</strong><p id="error-message">Check your locations and try again.</p></div><button id="dismiss-error" type="button" aria-label="Dismiss error">×</button></section>
+    </main>
+
+    <footer class="footer"><span>FUELROUTE <i>·</i> SPOTTER BACKEND ENGINEER ASSESSMENT</span><span>MAP DATA © OPENSTREETMAP CONTRIBUTORS <i>·</i> ROUTING BY HEIGIT</span></footer>
+  </div>
+  <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin="anonymous"></script>
+  <script src="{% static 'planner/dashboard.js' %}?v=20261213-1" defer></script>
+</body>
+</html>
