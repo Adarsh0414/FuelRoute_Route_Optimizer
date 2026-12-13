@@ -1,6 +1,10 @@
-# Runtime dependencies; Python 3.12+ (tested by the project author on Python 3.12).
+# Existing runtime dependencies
 Django==6.1.4
 djangorestframework==3.18.3
 python-dotenv==1.2.4
 asgiref==3.13.0
 sqlparse==0.6.1
+
+# Production server and static-file serving for Railway
+gunicorn==23.0.0
+whitenoise==6.12.0

@@ -1,7 +1,7 @@
-"""Django settings for the FuelRoute (Spotter assessment) project.
+"""Django settings for the FuelRoute project.
 
-All environment-specific values come from environment variables (optionally loaded from a
-local ``.env`` file). Nothing secret is stored in this file.
+Environment-specific values are read from environment variables. A local
+.env file is loaded for development; Railway injects variables at runtime.
 """
 
 from __future__ import annotations
@@ -27,19 +27,16 @@ def env_list(name: str, default: str = "") -> list[str]:
     return [item.strip() for item in os.environ.get(name, default).split(",") if item.strip()]
 
 
-# --- Core -------------------------------------------------------------------------------
-# DEBUG is OFF unless explicitly enabled (local development only).
+# Core settings
 DEBUG = env_bool("DJANGO_DEBUG", False)
-
 SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY", "")
 if not SECRET_KEY:
     if DEBUG:
-        # Local development convenience only. Never used when DEBUG is off.
         SECRET_KEY = "insecure-local-development-key-do-not-use-in-production"
     else:
         raise ImproperlyConfigured(
-            "DJANGO_SECRET_KEY is not set. Copy .env.example to .env and set it "
-            "(or set DJANGO_DEBUG=true for local development)."
+            "DJANGO_SECRET_KEY is not set. Configure it as an environment variable "
+            "or enable DJANGO_DEBUG only for local development."
         )
 if not DEBUG and SECRET_KEY in {"change-me", "insecure-local-development-key-do-not-use-in-production"}:
     raise ImproperlyConfigured("Replace the example DJANGO_SECRET_KEY before production use.")
@@ -63,6 +60,8 @@ INSTALLED_APPS = [
 
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
+    # WhiteNoise serves collected static assets without a separate web server.
+    "whitenoise.middleware.WhiteNoiseMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
@@ -72,7 +71,6 @@ MIDDLEWARE = [
 ]
 
 ROOT_URLCONF = "config.urls"
-
 TEMPLATES = [
     {
         "BACKEND": "django.template.backends.django.DjangoTemplates",
@@ -87,20 +85,22 @@ TEMPLATES = [
         },
     },
 ]
-
 WSGI_APPLICATION = "config.wsgi.application"
 ASGI_APPLICATION = "config.asgi.application"
 
-# --- Database: SQLite is enough for this dataset (about 6,000 stations) ------------------
+# SQLite is retained for this small assessment dataset. On Railway, set
+# DATABASE_PATH=/data/db.sqlite3 and mount a persistent volume at /data.
 DATABASES = {
     "default": {
         "ENGINE": "django.db.backends.sqlite3",
         "NAME": os.environ.get("DATABASE_PATH", str(BASE_DIR / "db.sqlite3")),
+        "OPTIONS": {"timeout": 20},
     }
 }
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
-# --- Cache: LocMemCache locally; the interface is replaceable (Redis, file, ...) ----------
+# Per-process cache: deliberately ephemeral; route/provider results are safe to
+# recompute after a Railway sleep or restart.
 CACHES = {
     "default": {
         "BACKEND": "django.core.cache.backends.locmem.LocMemCache",
@@ -120,13 +120,23 @@ TIME_ZONE = "UTC"
 USE_I18N = True
 USE_TZ = True
 
-STATIC_URL = "static/"
+STATIC_URL = "/static/"
 STATICFILES_DIRS = []
 STATIC_ROOT = BASE_DIR / "staticfiles"
+# Use simple static-file lookup locally; use a hashed/compressed manifest in
+# production after collectstatic has run.
+STORAGES = {
+    "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
+    "staticfiles": {
+        "BACKEND": (
+            "django.contrib.staticfiles.storage.StaticFilesStorage"
+            if DEBUG
+            else "whitenoise.storage.CompressedManifestStaticFilesStorage"
+        )
+    },
+}
 
-# --- Request-size limits and API throttling ----------------------------------------------
-DATA_UPLOAD_MAX_MEMORY_SIZE = 64 * 1024  # 64 KB is plenty for a route-plan JSON body
-
+DATA_UPLOAD_MAX_MEMORY_SIZE = 64 * 1024
 REST_FRAMEWORK = {
     "DEFAULT_RENDERER_CLASSES": ["rest_framework.renderers.JSONRenderer"],
     "DEFAULT_PARSER_CLASSES": ["rest_framework.parsers.JSONParser"],
@@ -135,23 +145,17 @@ REST_FRAMEWORK = {
     "DEFAULT_THROTTLE_RATES": {"anon": "30/hour"},
 }
 
-# Same-origin dashboard and API; no permissive CORS policy is enabled.
 SECURE_REFERRER_POLICY = "strict-origin-when-cross-origin"
 X_FRAME_OPTIONS = "DENY"
 
-# --- Fuel data settings -------------------------------------------------------------------
-# How one physical station's several listed prices are reduced to one price.
-#   "min"    - lowest listed price (default; optimistic, cost-focused)
-#   "median" - median of listed prices
 FUEL_PRICE_POLICY = os.environ.get("FUEL_PRICE_POLICY", "min").strip().lower()
 if FUEL_PRICE_POLICY not in {"min", "median"}:
     raise ImproperlyConfigured("FUEL_PRICE_POLICY must be either 'min' or 'median'.")
 
-# --- Provider keys (server-side only; never sent to the browser) -------------------------
+# Provider keys stay server-side and are never exposed to browser JavaScript.
 GEOAPIFY_API_KEY = os.environ.get("GEOAPIFY_API_KEY", "")
 ORS_API_KEY = os.environ.get("ORS_API_KEY", "")
 
-# --- Logging: operational messages only. Never log addresses or coordinates. -------------
 LOGGING = {
     "version": 1,
     "disable_existing_loggers": False,
@@ -159,16 +163,16 @@ LOGGING = {
     "root": {"handlers": ["console"], "level": os.environ.get("DJANGO_LOG_LEVEL", "INFO")},
 }
 
-# --- Production hardening (active whenever DEBUG is off) ----------------------------------
+# Production hardening. Railway terminates TLS at its proxy; set
+# DJANGO_BEHIND_PROXY=true so Django recognises forwarded HTTPS requests.
 if not DEBUG:
     SECURE_SSL_REDIRECT = env_bool("DJANGO_SECURE_SSL_REDIRECT", True)
     SESSION_COOKIE_SECURE = True
     CSRF_COOKIE_SECURE = True
-    SECURE_HSTS_SECONDS = int(os.environ.get("DJANGO_HSTS_SECONDS", "31536000"))
+    SECURE_HSTS_SECONDS = int(os.environ.get("DJANGO_HSTS_SECONDS", "3600"))
     SECURE_HSTS_INCLUDE_SUBDOMAINS = env_bool("DJANGO_HSTS_INCLUDE_SUBDOMAINS", False)
     SECURE_HSTS_PRELOAD = env_bool("DJANGO_HSTS_PRELOAD", False)
     SECURE_CONTENT_TYPE_NOSNIFF = True
     X_FRAME_OPTIONS = "DENY"
-    # Only trust the proxy's forwarded-proto header when you really run behind a proxy.
     if env_bool("DJANGO_BEHIND_PROXY", False):
         SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
